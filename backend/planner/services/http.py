@@ -1,4 +1,4 @@
-"""One small wrapper for outgoing requests: timeouts, one retry and readable errors."""
+"""One small wrapper for outgoing requests: timeouts, retries and readable errors."""
 
 import logging
 import time
@@ -13,11 +13,16 @@ HEADERS = {"User-Agent": "truck-weather-routing/1.0"}
 session = requests.Session()
 session.headers.update(HEADERS)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+RETRY_WAITS = (1.2,)
+# Free services limit requests per minute, so "busy" is worth a longer wait.
+BUSY_WAITS = (1.2, 6, 14)
 
 
 def request_json(service: str, method: str, url: str, *, ok=(200,), timeout=25, **kwargs):
     """Return parsed JSON for any status in `ok`, otherwise raise UpstreamError."""
-    for attempt in range(2):
+    attempt = 0
+    while True:
+        waits = RETRY_WAITS
         try:
             response = session.request(method, url, timeout=timeout, **kwargs)
         except requests.RequestException as exc:
@@ -33,11 +38,13 @@ def request_json(service: str, method: str, url: str, *, ok=(200,), timeout=25, 
                     ) from None
             logger.warning("%s returned HTTP %s", service, response.status_code)
             if response.status_code == 429:
+                waits = BUSY_WAITS
                 error = f"The free {service} service is busy. Please wait a minute and try again."
             else:
                 error = f"The {service} service returned an error. Please try again."
             if response.status_code not in RETRY_STATUSES:
-                break
-        if attempt == 0:
-            time.sleep(1.2)
-    raise UpstreamError(error)
+                raise UpstreamError(error)
+        if attempt >= len(waits):
+            raise UpstreamError(error)
+        time.sleep(waits[attempt])
+        attempt += 1
