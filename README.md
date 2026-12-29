@@ -23,7 +23,7 @@ Or run everything on port 8000 with Docker:
 
 ```bash
 docker build -t truck-routing .
-docker run -p 8000:8000 -e DJANGO_SECRET_KEY=any-long-random-text truck-routing
+docker run -p 8000:8000 truck-routing
 ```
 
 Tests: `pytest` in `backend`, `npm test` in `frontend`. They do not use the network.
