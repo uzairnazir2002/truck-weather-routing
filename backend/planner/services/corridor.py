@@ -1,16 +1,17 @@
 """Forecast grid around the routes, used for the 0-48 hour heatmap."""
 
-from math import asinh, atan, cos, degrees, pi, radians, sinh, tan
+from math import asinh, atan, cos, degrees, hypot, inf, pi, radians, sinh, tan
 
 from .geo import MILES_PER_DEGREE, sample
-from .planning import HEATMAP_HOURS, Trip, forecast_end
+from .planning import HEATMAP_HOURS, Trip, checkpoint_points, forecast_end
 from .risk import heat_score
 from .routing import find_routes
-from .weather import HOUR, forecasts
+from .weather import HOUR, already_loaded, forecasts
 
-MAX_CELLS = 150
+MAX_CELLS = 130
 MIN_STEP_MI = 8.0
 REACH = 1.6  # how far the corridor extends either side of a route, in grid steps
+REUSE = 0.5  # use a checkpoint's forecast for a cell this close to it, in grid steps
 
 
 def _mercator_y(lat: float) -> float:
@@ -37,6 +38,18 @@ def grid_cells(paths: list[list[tuple[float, float]]], step_mi: float) -> tuple[
     return step, cells
 
 
+def nearest_known(cells: list[tuple[int, int]], step: float, known: dict) -> dict:
+    """The closest loaded forecast for each cell, if there is one within REUSE of its centre."""
+    wanted, best = set(cells), {}
+    for (lat, lon), forecast in known.items():
+        x, y = lon / step, _mercator_y(lat) / step
+        nearest = (round(x), round(y))
+        away = hypot(nearest[0] - x, nearest[1] - y)
+        if nearest in wanted and away <= REUSE and away < best.get(nearest, (inf,))[0]:
+            best[nearest] = (away, forecast)
+    return {found: forecast for found, (_, forecast) in best.items()}
+
+
 def corridor(trip: Trip) -> dict:
     routes = find_routes(trip.origin, trip.destination, trip.load_lb)
     paths = [sample(r.points, 4.0) for r in routes]
@@ -48,7 +61,13 @@ def corridor(trip: Trip) -> dict:
 
     ordered = sorted(cells)
     points = [(_latitude(j * step), i * step) for i, j in ordered]
-    outlook = forecasts(points, trip.departure, forecast_end(trip, routes))
+    end = forecast_end(trip, routes)
+    checkpoints = [p for r in routes for p in checkpoint_points(r, trip.interval_mi)]
+    known = already_loaded(checkpoints, trip.departure, end)
+    reused = nearest_known(ordered, step, known)
+    missing = [p for cell, p in zip(ordered, points, strict=True) if cell not in reused]
+    fetched = iter(forecasts(missing, trip.departure, end) if missing else [])
+    outlook = [reused[cell] if cell in reused else next(fetched) for cell in ordered]
     start = trip.departure.timestamp()
 
     frames = []

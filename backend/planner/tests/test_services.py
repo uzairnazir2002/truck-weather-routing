@@ -3,7 +3,7 @@ from collections import Counter
 import pytest
 
 from planner.services import routing
-from planner.services.corridor import _latitude, _mercator_y
+from planner.services.corridor import _latitude, _mercator_y, nearest_known
 from planner.services.errors import PlannerError
 from planner.services.geo import cumulative, decode_polyline, distance, point_at, simplify
 from planner.services.weather import Forecast, _parse
@@ -152,3 +152,9 @@ def test_route_is_named_after_highways_not_city_streets():
     names = Counter({"I-80": 700, "1st Street": 9, "US-50": 5})
     assert routing.main_roads(names) == ["I-80", "US-50"]
     assert routing.main_roads(Counter({"Main Street": 5, "Oak Street": 1})) == ["Main Street"]
+
+
+def test_heatmap_reuses_only_the_closest_nearby_forecast():
+    cells, step = [(0, 0), (1, 0), (5, 5)], 0.5
+    known = {(0.0, 0.1): "near", (0.0, 0.2): "further", (0.0, 5.0): "outside the map"}
+    assert nearest_known(cells, step, known) == {(0, 0): "near"}

@@ -21,14 +21,14 @@ def replies(monkeypatch):
 
 def test_waits_longer_when_the_service_is_busy(replies):
     queue, waited = replies
-    queue += [429, 429, 429, 200]
+    queue += [429, 429, 429, 429, 200]
     assert http.request_json("weather", "GET", "https://example.test") == {"ok": True}
-    assert waited == [1.2, 6, 14]
+    assert waited == [2, 8, 15, 20]
 
 
 @pytest.mark.parametrize(
     ("codes", "message"),
-    [([429] * 4, "busy"), ([503] * 2, "returned an error"), ([400], "returned an error")],
+    [([429] * 5, "busy"), ([503] * 2, "returned an error"), ([400], "returned an error")],
 )
 def test_gives_up_with_a_readable_message(replies, codes, message):
     queue, _ = replies

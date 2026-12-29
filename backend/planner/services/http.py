@@ -15,7 +15,7 @@ session.headers.update(HEADERS)
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 RETRY_WAITS = (1.2,)
 # Free services limit requests per minute, so "busy" is worth a longer wait.
-BUSY_WAITS = (1.2, 6, 14)
+BUSY_WAITS = (2, 8, 15, 20)
 
 
 def request_json(service: str, method: str, url: str, *, ok=(200,), timeout=25, **kwargs):

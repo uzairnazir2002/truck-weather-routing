@@ -98,10 +98,15 @@ def explain(ranked: list[dict]) -> str:
     return reason
 
 
+def checkpoint_points(route: Route, interval_mi: float) -> list[Point]:
+    marks = checkpoint_miles(route.total_miles, interval_mi)
+    return [point_at(m, route.points, route.miles) for m in marks]
+
+
 def _describe(route: Route, index: int, trip: Trip, end: datetime) -> dict:
     marks = checkpoint_miles(route.total_miles, trip.interval_mi)
     covered = miles_covered(marks)
-    points = [point_at(m, route.points, route.miles) for m in marks]
+    points = checkpoint_points(route, trip.interval_mi)
     start = trip.departure.timestamp()
     etas = [start + interpolate(m, route.miles, route.seconds) for m in marks]
 
@@ -154,6 +159,9 @@ def forecast_end(trip: Trip, routes: list[Route]) -> datetime:
 def plan(trip: Trip) -> dict:
     routes = find_routes(trip.origin, trip.destination, trip.load_lb)
     end = forecast_end(trip, routes)
+    # Load the weather for every route at once. _describe then reads it from the cache.
+    everywhere = [p for route in routes for p in checkpoint_points(route, trip.interval_mi)]
+    forecasts(everywhere, trip.departure, end)
     described = [_describe(route, i, trip, end) for i, route in enumerate(routes)]
     ranked = sorted(described, key=rank_key)
     return {

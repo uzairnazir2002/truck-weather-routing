@@ -148,7 +148,11 @@ export default memo(function RouteMap(props: Props) {
       bounds: USA,
       fitBoundsOptions: { padding: 24 },
       dragRotate: false,
-      attributionControl: { compact: true },
+      attributionControl: {
+        compact: true,
+        customAttribution:
+          '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather by Open-Meteo</a>',
+      },
     });
     instance.touchZoomRotate.disableRotation();
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');

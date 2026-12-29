@@ -1,11 +1,10 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import Skeleton from '@mui/material/Skeleton';
-import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ForecastSlider } from './components/ForecastSlider';
 import { MapBoundary } from './components/MapBoundary';
+import { PlanLoading } from './components/PlanLoading';
 import { Results } from './components/Results';
 import { TripForm } from './components/TripForm';
 import { usePlanner } from './usePlanner';
@@ -59,16 +58,7 @@ export function App() {
           }}
         >
           {planner.planError && <Alert severity="error">{planner.planError}</Alert>}
-          {loading === 'plan' && (
-            <Stack spacing={1.5} role="status" aria-label="Finding routes and checking the weather">
-              <Typography color="text.secondary">
-                Finding three routes and checking the weather
-              </Typography>
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} variant="rounded" height={128} />
-              ))}
-            </Stack>
-          )}
+          {loading === 'plan' && <PlanLoading />}
           {!plan && !loading && !planner.planError && (
             <Typography color="text.secondary">
               Enter a trip to compare three routes. Each one is checked against the forecast for the

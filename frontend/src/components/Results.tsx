@@ -1,5 +1,6 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { memo } from 'react';
@@ -46,7 +47,11 @@ export const Results = memo(function Results(props: Props) {
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
             Wind in mph, rain and snow in inches per hour. Arrival times are local to each point and
-            do not include rest breaks.
+            do not include rest breaks. Weather data by{' '}
+            <Link href="https://open-meteo.com/" target="_blank" rel="noopener">
+              Open-Meteo
+            </Link>
+            .
           </Typography>
           <CheckpointTable
             checkpoints={selected.checkpoints}

@@ -35,7 +35,7 @@ Tests: `pytest` in `backend`, `npm test` in `frontend`. They do not use the netw
 3. **Weather.** Open-Meteo's hourly forecast at each checkpoint's ETA. Wind is interpolated between hours. Rain and snow are totals for the hour that contains the ETA.
 4. **Risk.** The worst of wind, rain and snow, including the load rules.
 5. **Recommendation.** Fewest Severe miles, then fewest High miles, then lowest average risk, then shortest time. The app says which rule decided it.
-6. **Heatmap.** Up to 150 forecast points around the routes, for 49 hours. The browser works out once how each point affects each pixel, so moving the slider only mixes numbers.
+6. **Heatmap.** Up to 130 forecast points around the routes, for 49 hours. Points close to a checkpoint reuse its forecast, because the free weather service limits lookups per minute. The browser works out once how each point affects each pixel, so moving the slider only mixes numbers.
 
 | Where | What |
 |---|---|

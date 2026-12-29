@@ -101,13 +101,28 @@ def _fetch(cells: list[tuple[float, float]], first: str, last: str) -> list[Fore
     return [_parse(item) for item in (data if isinstance(data, list) else [data])]
 
 
-def forecasts(points: list[Point], start: datetime, end: datetime) -> list[Forecast]:
-    """Forecasts for each point covering start to end. Nearby points share one lookup."""
+def _dates(start: datetime, end: datetime) -> tuple[str, str]:
     # A day either side covers the difference between UTC and local dates.
     first = (start.astimezone(UTC) - timedelta(days=1)).date().isoformat()
     last = (end.astimezone(UTC) + timedelta(days=1)).date().isoformat()
+    return first, last
+
+
+def _key(c: tuple[float, float], first: str, last: str) -> str:
+    return f"wx:{c[0]}:{c[1]}:{first}:{last}"
+
+
+def already_loaded(points: list[Point], start: datetime, end: datetime) -> dict[Point, Forecast]:
+    """Forecasts that are in the cache, by location. Never makes a request."""
+    keys = {_key(cell(p), *_dates(start, end)): cell(p) for p in points}
+    return {keys[key]: forecast for key, forecast in cache.get_many(keys).items()}
+
+
+def forecasts(points: list[Point], start: datetime, end: datetime) -> list[Forecast]:
+    """Forecasts for each point covering start to end. Nearby points share one lookup."""
+    first, last = _dates(start, end)
     wanted = [cell(p) for p in points]
-    keys = {c: f"wx:{c[0]}:{c[1]}:{first}:{last}" for c in wanted}
+    keys = {c: _key(c, first, last) for c in wanted}
     cached = cache.get_many(keys.values())
     missing = [c for c, key in keys.items() if key not in cached]
     batches = [missing[i : i + BATCH_SIZE] for i in range(0, len(missing), BATCH_SIZE)]
