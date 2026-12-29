@@ -13,7 +13,9 @@ from .http import request_json
 URL = "https://api.open-meteo.com/v1/forecast"
 FIELDS = ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
 CELL_DEGREES = 0.1  # about 7 miles, close to the resolution of the forecast models
-BATCH_SIZE = 50
+# Reply times vary a lot, so many small requests side by side beat a few large ones.
+BATCH_SIZE = 10
+MAX_REQUESTS = 8
 FORECAST_CACHE_SECONDS = 1800
 HOUR = 3600
 
@@ -127,7 +129,7 @@ def forecasts(points: list[Point], start: datetime, end: datetime) -> list[Forec
     missing = [c for c, key in keys.items() if key not in cached]
     batches = [missing[i : i + BATCH_SIZE] for i in range(0, len(missing), BATCH_SIZE)]
     if batches:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=MAX_REQUESTS) as pool:
             for batch, results in zip(
                 batches, pool.map(lambda b: _fetch(b, first, last), batches), strict=True
             ):
