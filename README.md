@@ -1,0 +1,67 @@
+# Weather-Aware Truck Routing
+
+A React and Django app that compares three truck routes and recommends the safest one, using the weather expected **when the truck reaches each point**, the load weight and the travel time.
+
+## Run it
+
+You need Python 3.12+ and Node 22+. No API keys or database are needed.
+
+```bash
+# API, on port 8000
+cd backend
+python -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt      # Windows: .venv\Scripts\pip
+.venv/bin/python manage.py runserver
+
+# App, in a second terminal, on port 5173
+cd frontend
+npm install
+npm run dev
+```
+
+Or run everything on port 8000 with Docker:
+
+```bash
+docker build -t truck-routing .
+docker run -p 8000:8000 -e DJANGO_SECRET_KEY=any-long-random-text truck-routing
+```
+
+Tests: `pytest` in `backend`, `npm test` in `frontend`. They do not use the network.
+
+## How it works
+
+1. **Routes.** Valhalla's truck profile plans the trip using the vehicle's weight (a 35,000 lb empty truck plus the load). If it returns fewer than three routes, the app looks for more by driving through a point on either side of the main route. A detour is dropped if it shares over 80% of its path with another route, takes over 1.6 times as long, or doubles back.
+2. **Checkpoints.** Every 10, 25 or 50 miles, plus the destination. ETAs follow the driving time of each road section, not one average speed.
+3. **Weather.** Open-Meteo's hourly forecast at each checkpoint's ETA. Wind is interpolated between hours. Rain and snow are totals for the hour that contains the ETA.
+4. **Risk.** The worst of wind, rain and snow, including the load rules.
+5. **Recommendation.** Fewest Severe miles, then fewest High miles, then lowest average risk, then shortest time. The app says which rule decided it.
+6. **Heatmap.** Up to 150 forecast points around the routes, for 49 hours. The browser works out once how each point affects each pixel, so moving the slider only mixes numbers.
+
+| Where | What |
+|---|---|
+| `backend/planner/services/risk.py` | Risk and load rules |
+| `backend/planner/services/planning.py` | Checkpoints, ETAs, ranking |
+| `backend/planner/services/routing.py` | Finding three different routes |
+| `backend/planner/services/weather.py` | Forecasts and caching |
+| `backend/planner/services/corridor.py` | Heatmap grid |
+| `frontend/src/lib/heatmap.ts` | Drawing the heatmap |
+
+## Decisions where the brief left room
+
+- **No Travel miles rank before Severe miles.** The brief's order starts at Severe, but a route this truck may not use should never win. If every route has No Travel miles, the app advises against leaving.
+- **Wind means sustained wind.** Gusts are shown but do not change the risk.
+- **Rain of exactly 1.00 in/hr and snow of exactly 3.0 in/hr are Severe**, because the table puts No Travel above those values.
+- **Each checkpoint stands for the road halfway to its neighbours**, so the miles in each risk level add up to the route length.
+- **Departure is local time at the origin**, wherever the user is.
+- **A missing forecast is an error**, never treated as calm weather.
+
+## Known limits
+
+- ETAs do not include rest breaks or live traffic.
+- Trips beyond the truck router's distance limit (about 930 miles in a straight line) use OSRM with car speeds. The app says so when this happens.
+- Forecast points closer than about 7 miles share one lookup, which is near the resolution of the forecast itself. The heatmap uses a wider grid than the checkpoints, so the two can differ slightly.
+- The free public services limit how often they can be used. The app caches results and explains when a service is busy.
+
+## Data
+
+Routes: [Valhalla](https://github.com/valhalla/valhalla) (hosted by FOSSGIS) and [OSRM](https://project-osrm.org). Weather: [Open-Meteo](https://open-meteo.com). Place search: [Photon](https://photon.komoot.io). Map: [OpenFreeMap](https://openfreemap.org), with data from OpenStreetMap.
