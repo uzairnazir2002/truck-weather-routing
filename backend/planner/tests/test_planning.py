@@ -57,5 +57,20 @@ def test_explanation_names_the_deciding_rule_and_the_cost():
     assert "1 h 0 min longer" in text
 
 
+def test_explanation_only_compares_with_the_next_best_route():
+    """A third route may be more dangerous, or faster, so the text must not speak for it."""
+    safest = route(average=0.14, duration=7200)
+    text = explain([safest, route(average=0.37, duration=7300), route(high=25, duration=3600)])
+    assert "next best route has the same dangerous miles" in text
+    assert "0.14 against 0.37" in text
+    assert "1 h 0 min longer than the fastest route" in text
+
+
+def test_equal_risk_still_mentions_a_faster_but_riskier_route():
+    text = explain([route(duration=7200), route(duration=7300), route(average=0.1, duration=3600)])
+    assert "faster of the two" in text
+    assert "1 h 0 min longer than the fastest route" in text
+
+
 def test_warns_when_no_route_is_safe():
     assert "Do not leave" in explain([route(no_travel=3), route(no_travel=9)])

@@ -87,11 +87,14 @@ def explain(ranked: list[dict]) -> str:
         reason = f"This route has {mine:g} {label} miles, against {theirs:g} on the next best."
     elif decided == 3:
         reason = (
-            f"No route has more dangerous miles than another, but this one has the lowest "
+            f"The next best route has the same dangerous miles, but this one has a lower "
             f"average risk ({best['average_risk']:.2f} against {other['average_risk']:.2f})."
         )
     else:
-        return "Weather risk is equal, so the fastest route wins."
+        reason = (
+            "This route and the next best have the same weather risk, "
+            "so the faster of the two wins."
+        )
     extra = best["duration_s"] - min(r["duration_s"] for r in ranked)
     if extra >= 60:
         reason += f" It takes {_duration(extra)} longer than the fastest route."
