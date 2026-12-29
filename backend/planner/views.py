@@ -1,3 +1,4 @@
+from django.http import JsonResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -47,3 +48,8 @@ class TimezoneView(PlannerView):
         serializer.is_valid(raise_exception=True)
         place = serializer.validated_data
         return Response({"timezone": weather.timezone_at((place["lat"], place["lon"]))})
+
+
+def not_found(request, exception):
+    """Unknown addresses answer in JSON, like the rest of the API."""
+    return JsonResponse({"detail": "Not found."}, status=404)

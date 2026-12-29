@@ -141,3 +141,9 @@ def test_nearby_points_share_one_forecast(monkeypatch):
     assert len(weather.forecasts(points, now, now)) == 3
     weather.forecasts(points, now, now)
     assert len(asked) == 2
+
+
+def test_unknown_address_answers_in_json():
+    response = Client().get("/api/nothing/")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not found."}

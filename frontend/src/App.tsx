@@ -35,7 +35,7 @@ export function App() {
       sx={{
         display: 'grid',
         height: { md: '100dvh' },
-        gridTemplateColumns: { md: '420px minmax(0, 1fr)' },
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '420px minmax(0, 1fr)' },
         gridTemplateRows: { xs: 'auto 75dvh auto', md: 'minmax(0, 1fr)' },
         gridTemplateAreas: { xs: '"form" "map" "results"', md: '"panel map"' },
       }}
@@ -97,7 +97,7 @@ export function App() {
               position: 'absolute',
               left: 12,
               right: 12,
-              bottom: 32,
+              bottom: 12,
               maxWidth: 760,
               mx: 'auto',
             }}

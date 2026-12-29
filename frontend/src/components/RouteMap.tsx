@@ -7,13 +7,17 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { localTime } from '../lib/format';
 import { HeatmapPainter } from '../lib/heatmap';
-import { positionAt, riskSegments } from '../lib/path';
+import { placeLabels } from '../lib/labels';
+import { evenPoints, positionAt, riskSegments } from '../lib/path';
 import { RISKS, risk } from '../lib/risk';
-import type { Checkpoint, Corridor, Plan } from '../lib/types';
+import type { Checkpoint, Corridor, Plan, TruckRoute } from '../lib/types';
+import { routeLabel } from './routeLabel';
 
 maplibregl.setWorkerUrl(workerUrl);
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+const LABEL_POINTS = 81;
+const SLIDER_SPACE = 200; // the forecast slider covers the bottom of the map
 const USA: [[number, number], [number, number]] = [
   [-125, 24.5],
   [-66.5, 49.5],
@@ -51,16 +55,35 @@ function setData(map: Map, source: string, features: Feature[]) {
 }
 
 function addLayers(map: Map) {
-  for (const id of ['routes', 'segments', 'checkpoints', 'trucks', 'ends']) {
+  for (const id of ['routes', 'route-checkpoints', 'segments', 'checkpoints', 'trucks', 'ends']) {
     map.addSource(id, { type: 'geojson', data: collection() });
   }
   const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+  // Every route shows its risk. The chosen one is wider, has a dark edge and lies on top.
+  map.addLayer({
+    id: 'routes-edge',
+    type: 'line',
+    source: 'routes',
+    layout: round,
+    paint: { 'line-color': '#7c8b90', 'line-width': 6 },
+  });
   map.addLayer({
     id: 'routes',
     type: 'line',
     source: 'routes',
     layout: round,
-    paint: { 'line-color': '#6d7f85', 'line-width': 4 },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 3 },
+  });
+  map.addLayer({
+    id: 'route-checkpoints',
+    type: 'circle',
+    source: 'route-checkpoints',
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 4, 2, 7, 4.5],
+      'circle-color': ['get', 'color'],
+      'circle-stroke-color': '#ffffff',
+      'circle-stroke-width': 1,
+    },
   });
   // A wide invisible line makes the other routes easy to click.
   map.addLayer({
@@ -93,6 +116,21 @@ function addLayers(map: Map) {
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 4, 1, 7, 2],
     },
+  });
+  // Arrival times. The map hides those that would overlap and shows more when zoomed in.
+  map.addLayer({
+    id: 'etas',
+    type: 'symbol',
+    source: 'checkpoints',
+    layout: {
+      'text-field': ['get', 'eta'],
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 11,
+      'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+      'text-radial-offset': 0.9,
+      'text-padding': 6,
+    },
+    paint: { 'text-color': '#14323a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 },
   });
   map.addLayer({
     id: 'ends',
@@ -134,6 +172,16 @@ function popupContent(c: Checkpoint): HTMLElement {
   return root;
 }
 
+const checkpointDots = (route: TruckRoute) =>
+  route.checkpoints.map((c, index) =>
+    dot([c.lon, c.lat], {
+      id: route.id,
+      index,
+      color: risk(c.risk).color,
+      eta: localTime(c.eta, c.timezone, false),
+    }),
+  );
+
 export default memo(function RouteMap(props: Props) {
   const { plan, corridor, selectedId, checkpoint, hour, onSelectRoute, onSelectCheckpoint } = props;
   const container = useRef<HTMLDivElement>(null);
@@ -148,13 +196,18 @@ export default memo(function RouteMap(props: Props) {
       bounds: USA,
       fitBoundsOptions: { padding: 24 },
       dragRotate: false,
-      attributionControl: {
-        compact: true,
-        customAttribution:
-          '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather by Open-Meteo</a>',
-      },
+      attributionControl: false,
     });
     instance.touchZoomRotate.disableRotation();
+    // At the top, because the forecast slider covers the bottom of the map.
+    instance.addControl(
+      new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution:
+          '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>',
+      }),
+      'top-left',
+    );
     instance.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     instance.once('load', () => {
       addLayers(instance);
@@ -170,20 +223,27 @@ export default memo(function RouteMap(props: Props) {
     if (!map) return;
     const pickRoute = (event: maplibregl.MapLayerMouseEvent) =>
       onSelectRoute(event.features![0].properties.id);
-    const pickCheckpoint = (event: maplibregl.MapLayerMouseEvent) =>
-      onSelectCheckpoint(event.features![0].properties.index);
+    const pickCheckpoint = (event: maplibregl.MapLayerMouseEvent) => {
+      const { id, index } = event.features![0].properties;
+      onSelectRoute(id);
+      onSelectCheckpoint(index);
+    };
     const pointer = () => (map.getCanvas().style.cursor = 'pointer');
     const normal = () => (map.getCanvas().style.cursor = '');
+    // One click can hit a road and a checkpoint. The last handler wins, so roads come first.
     map.on('click', 'routes-hit', pickRoute);
+    map.on('click', 'route-checkpoints', pickCheckpoint);
     map.on('click', 'checkpoints', pickCheckpoint);
-    for (const layer of ['routes-hit', 'checkpoints']) {
+    const clickable = ['routes-hit', 'route-checkpoints', 'checkpoints'];
+    for (const layer of clickable) {
       map.on('mouseenter', layer, pointer);
       map.on('mouseleave', layer, normal);
     }
     return () => {
       map.off('click', 'routes-hit', pickRoute);
+      map.off('click', 'route-checkpoints', pickCheckpoint);
       map.off('click', 'checkpoints', pickCheckpoint);
-      for (const layer of ['routes-hit', 'checkpoints']) {
+      for (const layer of clickable) {
         map.off('mouseenter', layer, pointer);
         map.off('mouseleave', layer, normal);
       }
@@ -196,7 +256,7 @@ export default memo(function RouteMap(props: Props) {
     const bounds = new maplibregl.LngLatBounds();
     plan.routes.forEach((r) => r.path.forEach((p) => bounds.extend(p)));
     map.fitBounds(bounds, {
-      padding: { top: 48, left: 48, right: 48, bottom: 170 },
+      padding: { top: 72, left: 48, right: 64, bottom: 190 },
       duration: 900,
     });
   }, [map, plan]);
@@ -207,8 +267,11 @@ export default memo(function RouteMap(props: Props) {
     setData(
       map,
       'routes',
-      others.map((r) => line(r.path, { id: r.id })),
+      others.flatMap((r) =>
+        riskSegments(r).map((s) => line(s.line, { id: r.id, color: RISKS[s.risk].color })),
+      ),
     );
+    setData(map, 'route-checkpoints', others.flatMap(checkpointDots));
     setData(
       map,
       'segments',
@@ -216,13 +279,7 @@ export default memo(function RouteMap(props: Props) {
         ? riskSegments(selected).map((s) => line(s.line, { color: RISKS[s.risk].color }))
         : [],
     );
-    setData(
-      map,
-      'checkpoints',
-      selected?.checkpoints.map((c, index) =>
-        dot([c.lon, c.lat], { index, color: risk(c.risk).color }),
-      ) ?? [],
-    );
+    setData(map, 'checkpoints', selected ? checkpointDots(selected) : []);
     const path = selected?.path;
     setData(
       map,
@@ -232,6 +289,44 @@ export default memo(function RouteMap(props: Props) {
         : [],
     );
   }, [map, plan, selected]);
+
+  useEffect(() => {
+    if (!map || !plan) return;
+    const lines = plan.routes.map((route) => evenPoints(route, LABEL_POINTS));
+    const labels = plan.routes.map((route) => {
+      const state = {
+        selected: route.id === selectedId,
+        recommended: route.id === plan.recommended_id && plan.travel_advised,
+      };
+      const element = routeLabel(route, state, () => onSelectRoute(route.id));
+      return new maplibregl.Marker({ element }).setLngLat(route.path[0]).addTo(map);
+    });
+    const arrange = () => {
+      const { clientWidth, clientHeight } = map.getContainer();
+      const places = placeLabels(
+        lines.map((points) =>
+          points.map((p) => {
+            const { x, y } = map.project(p);
+            return [x, y];
+          }),
+        ),
+        labels.map((label) => {
+          const { offsetWidth, offsetHeight } = label.getElement();
+          return { width: offsetWidth, height: offsetHeight };
+        }),
+        { left: 8, top: 40, right: clientWidth - 48, bottom: clientHeight - SLIDER_SPACE },
+      );
+      places.forEach(({ index, offset }, i) =>
+        labels[i].setOffset(offset).setLngLat(lines[i][index]),
+      );
+    };
+    arrange();
+    map.on('moveend', arrange);
+    return () => {
+      map.off('moveend', arrange);
+      labels.forEach((label) => label.remove());
+    };
+  }, [map, plan, selectedId, onSelectRoute]);
 
   useEffect(() => {
     if (!map || !painter) return;
@@ -275,15 +370,25 @@ export default memo(function RouteMap(props: Props) {
   useEffect(() => {
     const current = checkpoint === null ? undefined : selected?.checkpoints[checkpoint];
     if (!map || !current) return;
-    const popup = new maplibregl.Popup({ offset: 12, maxWidth: '280px', focusAfterOpen: false })
+    const popup = new maplibregl.Popup({
+      offset: 12,
+      maxWidth: '280px',
+      focusAfterOpen: false,
+      closeOnClick: false, // or a click on the next checkpoint would open and close it at once
+    })
       .setLngLat([current.lon, current.lat])
       .setDOMContent(popupContent(current))
       .addTo(map);
-    popup.on('close', () => onSelectCheckpoint(null));
+    // Closing by hand clears the selection. Moving to another checkpoint must not.
+    let replaced = false;
+    popup.on('close', () => {
+      if (!replaced) onSelectCheckpoint(null);
+    });
     if (!map.getBounds().contains([current.lon, current.lat])) {
       map.easeTo({ center: [current.lon, current.lat] });
     }
     return () => {
+      replaced = true;
       popup.remove();
     };
   }, [map, selected, checkpoint, onSelectCheckpoint]);
@@ -296,7 +401,26 @@ export default memo(function RouteMap(props: Props) {
       sx={{
         position: 'absolute',
         inset: 0,
-        '& .maplibregl-popup-content': { font: 'inherit', fontSize: 14 },
+        '& .maplibregl-ctrl-top-left': { right: 48 }, // clear of the zoom buttons
+        '& .maplibregl-popup': { zIndex: 3 },
+        '& .maplibregl-popup-content': { fontFamily: 'inherit', fontSize: 14 },
+        '& .route-label': {
+          display: 'grid',
+          px: 0.75,
+          py: 0.25,
+          fontFamily: 'inherit',
+          fontSize: 12.5,
+          fontWeight: 600,
+          lineHeight: 1.3,
+          textAlign: 'left',
+          color: 'text.primary',
+          bgcolor: 'background.paper',
+          border: '1px solid #7c8b90',
+          borderRadius: 0.75,
+          cursor: 'pointer',
+          '&.selected': { zIndex: 2, borderColor: 'primary.main', borderWidth: 2 },
+          '&:focus-visible': { outline: '3px solid #f2b705' },
+        },
       }}
     />
   );

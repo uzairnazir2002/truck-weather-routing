@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { worstStretch } from '../components/routeLabel';
 import { errorMessage } from './api';
 import { duration, wallClockNow } from './format';
 import { scoresAt } from './heatmap';
+import { placeLabels, type XY } from './labels';
 import { positionAt, riskSegments } from './path';
 import { heatColor, RISKS } from './risk';
 import type { TruckRoute } from './types';
@@ -34,6 +36,36 @@ describe('riskSegments', () => {
     expect(segments[0].line.at(-1)).toEqual(segments[1].line[0]);
     expect(segments[1].line).toContainEqual([-99, 40]);
     expect(segments[2].line.at(-1)).toEqual([-98, 40]);
+  });
+});
+
+describe('placeLabels', () => {
+  it('keeps labels apart, in view and off the roads', () => {
+    const road = (y: number): XY[] => Array.from({ length: 41 }, (_, i) => [i * 10, y]);
+    const lines = [road(100), road(130), road(160)];
+    const size = { width: 120, height: 40 };
+    const view = { left: 0, top: 0, right: 400, bottom: 300 };
+    const boxes = placeLabels(lines, [size, size, size], view).map(({ index, offset }, i) => {
+      const [x, y] = [lines[i][index][0] + offset[0], lines[i][index][1] + offset[1]];
+      return { left: x - 60, right: x + 60, top: y - 20, bottom: y + 20 };
+    });
+    for (const [i, a] of boxes.entries()) {
+      expect(a.left >= 0 && a.right <= 400 && a.top >= 0 && a.bottom <= 300).toBe(true);
+      for (const b of boxes.slice(i + 1)) {
+        const apart =
+          a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        expect(apart).toBe(true);
+      }
+    }
+    expect(boxes[0].bottom).toBeLessThan(100);
+    expect(boxes[2].top).toBeGreaterThan(160);
+  });
+});
+
+describe('worstStretch', () => {
+  it('names the worst level on the route', () => {
+    const miles_by_risk = { low: 500, moderate: 138, high: 50, severe: 0, no_travel: 0 };
+    expect(worstStretch({ worst: 2, miles_by_risk } as unknown as TruckRoute)).toBe('High 50 mi');
   });
 });
 

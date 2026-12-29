@@ -37,3 +37,11 @@ export function riskSegments(route: TruckRoute) {
     return { risk: checkpoint.risk, line };
   });
 }
+
+/** Evenly spaced points along a route, from start to finish. */
+export function evenPoints(route: Pick<TruckRoute, 'path' | 'path_miles'>, count: number) {
+  const total = route.path_miles[route.path_miles.length - 1];
+  return Array.from({ length: count }, (_, i) =>
+    positionAt(route.path, route.path_miles, (total * i) / (count - 1)),
+  );
+}

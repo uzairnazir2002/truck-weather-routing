@@ -91,7 +91,9 @@ export const TripForm = memo(function TripForm({ busy, onSubmit }: Props) {
           setDepartureEdited(true);
         }}
         helperText={
-          zone ? `Local time at the origin (${zone.replace('_', ' ')})` : 'Local time at the origin'
+          zone
+            ? `Local time at the origin (${zone.replaceAll('_', ' ')})`
+            : 'Local time at the origin'
         }
         slotProps={{ inputLabel: { shrink: true } }}
       />

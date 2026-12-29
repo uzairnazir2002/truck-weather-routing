@@ -53,11 +53,13 @@ export const Results = memo(function Results(props: Props) {
             </Link>
             .
           </Typography>
-          <CheckpointTable
-            checkpoints={selected.checkpoints}
-            active={checkpoint}
-            onSelect={onSelectCheckpoint}
-          />
+          <Box sx={{ overflowX: 'auto' }}>
+            <CheckpointTable
+              checkpoints={selected.checkpoints}
+              active={checkpoint}
+              onSelect={onSelectCheckpoint}
+            />
+          </Box>
         </Box>
       )}
     </Stack>
