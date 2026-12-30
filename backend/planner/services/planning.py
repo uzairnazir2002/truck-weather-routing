@@ -119,7 +119,9 @@ def _describe(route: Route, index: int, trip: Trip, end: datetime) -> dict:
         marks, points, etas, covered, outlook, strict=True
     ):
         now = forecast.at(eta)
-        level, cause = assess(now.wind, now.rain, now.snow, trip.load_lb)
+        # Rated as displayed, so a wind shown as 35.0 mph is never listed as below 35.
+        wind, rain, snow = round(now.wind, 1), round(now.rain, 3), round(now.snow, 2)
+        level, cause = assess(wind, rain, snow, trip.load_lb)
         levels.append(level)
         checkpoints.append(
             {
@@ -129,10 +131,10 @@ def _describe(route: Route, index: int, trip: Trip, end: datetime) -> dict:
                 "lon": round(point[1], 5),
                 "eta": datetime.fromtimestamp(eta, UTC).isoformat(timespec="seconds"),
                 "timezone": forecast.timezone,
-                "wind_mph": round(now.wind, 1),
+                "wind_mph": wind,
                 "gust_mph": round(now.gust, 1),
-                "rain_in_hr": round(now.rain, 3),
-                "snow_in_hr": round(now.snow, 3),
+                "rain_in_hr": rain,
+                "snow_in_hr": snow,
                 "risk": int(level),
                 "cause": cause,
             }

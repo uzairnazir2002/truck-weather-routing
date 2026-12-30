@@ -35,6 +35,11 @@ export const Results = memo(function Results(props: Props) {
           onSelect={() => onSelectRoute(route.id)}
         />
       ))}
+      {plan.routes.length < 3 && (
+        <Typography variant="body2" color="text.secondary">
+          No other route between these places is different enough and quick enough to suggest.
+        </Typography>
+      )}
       {!plan.routes[0].truck_profile && (
         <Typography variant="body2" color="text.secondary">
           The truck routing service could not plan this trip, so times use car speeds.

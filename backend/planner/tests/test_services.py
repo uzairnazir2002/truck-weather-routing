@@ -93,6 +93,14 @@ def test_overlap_tells_routes_apart():
     assert routing.overlap(straight_route(40), straight_route(41)) == 0
 
 
+def test_highways_a_few_miles_apart_differ_only_on_short_trips():
+    def pair(lon_to):
+        return [straight_route(lat, lon_from=-97.5, lon_to=lon_to) for lat in (32.75, 32.81)]
+
+    assert routing.overlap(*pair(-97.0)) == 0
+    assert routing.overlap(*pair(-92.0)) == 1
+
+
 def test_out_and_back_detours_are_rejected():
     out = [(40, -100 + i / 25) for i in range(51)]
     points = out + out[-2:20:-1]
@@ -113,6 +121,16 @@ def test_detours_fill_the_list_up_to_three_routes():
     found = routing._search(engine, (40, -100), (40, -98), 0)
     assert len(found) == 3
     assert [r.total_seconds for r in found] == sorted(r.total_seconds for r in found)
+
+
+def test_search_moves_along_the_route_when_its_middle_has_no_alternative():
+    def engine(stops, load_lb, alternates=0):
+        if len(stops) == 2:
+            return [straight_route(40)]
+        lat, lon = stops[1]
+        return [straight_route(lat if lon > -98.8 else 40)]
+
+    assert len(routing._search(engine, (40, -100), (40, -98), 0)) == 3
 
 
 def test_very_slow_detours_are_not_offered():
@@ -142,6 +160,9 @@ def test_detours_over_the_distance_limit_are_joined_from_two_halves():
         ("US 20", "US-20"),
         ("West Commerce Street", "Commerce Street"),
         ("New York State Thruway", "New York State Thruway"),
+        ("I 45 Frontage Road", "I-45"),
+        ("I 5 Truck", "I-5"),
+        ("US 30 Truck", "US-30 Truck"),
     ],
 )
 def test_road_names_are_written_one_way(raw, clean):

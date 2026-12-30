@@ -128,6 +128,27 @@ def test_long_trips_fall_back_to_osrm(monkeypatch):
     assert len(routing.find_routes((40, -100), (40, -98), 0)) == 3
 
 
+def test_incomplete_results_are_kept_only_briefly(monkeypatch):
+    kept = []
+    monkeypatch.setattr(routing.cache, "set", lambda key, value, seconds: kept.append(seconds))
+    for count in (3, 2):
+        found = [straight_route(40 + i) for i in range(count)]
+        monkeypatch.setattr(routing, "_search", lambda *args, found=found: found)
+        routing.find_routes((40, -100), (40, -98), 0)
+    assert kept == [routing.ROUTE_CACHE_SECONDS, routing.INCOMPLETE_CACHE_SECONDS]
+
+
+def test_risk_always_matches_the_displayed_weather(monkeypatch):
+    def almost_high(points, start, end):
+        first = int(start.timestamp() // HOUR * HOUR)
+        wind, calm = [34.96] * 60, [0.0] * 60
+        return [Forecast("UTC", first, wind, wind, calm, calm) for _ in points]
+
+    monkeypatch.setattr(planning, "forecasts", almost_high)
+    checkpoint = post("/api/plan", body()).json()["routes"][0]["checkpoints"][0]
+    assert (checkpoint["wind_mph"], checkpoint["risk"]) == (35.0, 2)
+
+
 def test_nearby_points_share_one_forecast(monkeypatch):
     asked = []
 

@@ -34,11 +34,14 @@ OSRM_URL = "https://router.project-osrm.org/route/v1/driving/"
 ROUTE_COUNT = 3
 MAX_OVERLAP = 0.80  # routes sharing more of their path than this count as the same
 MAX_SLOWDOWN = 1.6  # a detour may take at most this many times the fastest route
-DETOURS = (0.12, -0.12, 0.22, -0.22, 0.07, -0.07)  # sideways shift as a share of the trip
+# Where to look for more routes: how far along the main one, and how far to each side of it.
+# Both are shares of the trip. Later pairs are only tried while routes are still missing.
+DETOURS = ((0.5, 0.12), (0.5, 0.22), (0.7, 0.12), (0.3, 0.12), (0.5, 0.07), (0.3, 0.22))
 MAIN_ROADS = {"min_road_class": "primary"}
 EMPTY_TRUCK_LB = 35_000
 LB_PER_TONNE = 2204.62
 ROUTE_CACHE_SECONDS = 6 * 3600
+INCOMPLETE_CACHE_SECONDS = 300  # a missing route may only mean that the service was busy
 OUTLINE_TOLERANCE_MI = 0.03
 
 
@@ -68,7 +71,11 @@ def road_name(name: str) -> str:
     """Writes "I 45 South" and "South Interstate 45" the same way, as I-45."""
     name = re.sub(r"^(North|South|East|West) |( (North|South|East|West))+$", "", name)
     name = re.sub(r"^Interstate ", "I ", name)
-    return re.sub(r"^([A-Z]{1,2}) (\d+)", r"\1-\2", name)
+    name = re.sub(r"^([A-Z]{1,2}) (\d+)", r"\1-\2", name)
+    # Lanes beside a highway go by the highway's own name. "US-30 Truck" is a road of its own.
+    return re.sub(
+        r"^(\S+-\d+) (Frontage Road|Service Road|TEXpress|Toll)$|^(I-\d+) Truck$", r"\1\3", name
+    )
 
 
 def main_roads(names: Counter) -> list[str]:
@@ -170,13 +177,17 @@ def _osrm(stops: list[Point], load_lb: float, alternates: int = 0) -> list[Route
     return [_parse_osrm(r) for r in data["routes"]]
 
 
-def _cells(route: Route) -> set[tuple[int, int]]:
-    return {(round(lat * 20), round(lon * 20)) for lat, lon in sample(route.points, 2.0)}
+def _cells(route: Route, size: float) -> set[tuple[int, int]]:
+    return {(round(lat / size), round(lon / size)) for lat, lon in sample(route.points, size * 40)}
 
 
 def overlap(a: Route, b: Route) -> float:
-    """Share of the shorter route's path that the other one also uses."""
-    first, second = _cells(a), _cells(b)
+    """Share of the first route's path that the other one also uses.
+
+    Short trips are compared on a finer grid, because their highways lie closer together.
+    """
+    size = min(0.05, 0.0003 * a.total_miles)  # degrees
+    first, second = _cells(a, size), _cells(b, size)
     near = {(x + dx, y + dy) for x, y in second for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     return len(first & near) / len(first)
 
@@ -227,14 +238,14 @@ def _search(engine, origin: Point, destination: Point, load_lb: float) -> list[R
             found.append(route)
 
     main = found[0]
-    middle = point_at(main.total_miles / 2, main.points, main.miles)
     trip = distance(origin, destination)
-    # Try one detour on each side at a time, widening the search only when needed.
     with ThreadPoolExecutor(max_workers=2) as pool:
-        for shares in zip(DETOURS[::2], DETOURS[1::2], strict=True):
+        for along, aside in DETOURS:
             if len(found) >= ROUTE_COUNT:
                 break
-            vias = [offset_point(origin, destination, middle, trip * share) for share in shares]
+            anchor = point_at(main.total_miles * along, main.points, main.miles)
+            shifts = (trip * aside, -trip * aside)
+            vias = [offset_point(origin, destination, anchor, shift) for shift in shifts]
             detours = pool.map(lambda v: _detour(engine, origin, v, destination, load_lb), vias)
             for route in sorted(filter(None, detours), key=lambda r: r.total_seconds):
                 if (
@@ -256,5 +267,6 @@ def find_routes(origin: Point, destination: Point, load_lb: float) -> list[Route
             logger.info("Falling back to OSRM: %s", type(exc).__name__)
             routes = _search(_osrm, origin, destination, load_lb)
         routes = [replace(r, outline=simplify(r.points, OUTLINE_TOLERANCE_MI)) for r in routes]
-        cache.set(key, routes, ROUTE_CACHE_SECONDS)
+        complete = len(routes) == ROUTE_COUNT
+        cache.set(key, routes, ROUTE_CACHE_SECONDS if complete else INCOMPLETE_CACHE_SECONDS)
     return routes
