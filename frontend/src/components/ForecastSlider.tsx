@@ -100,7 +100,11 @@ export function ForecastSlider(props: Props) {
             setPlaying(false);
             onChange(value as number);
           }}
-          sx={{ '& .MuiSlider-markLabel': { fontSize: '0.78rem' } }}
+          sx={{
+            '& .MuiSlider-markLabel': { fontSize: '0.78rem' },
+            // A new value every frame keeps restarting the default transition, which holds the thumb still.
+            ...(playing && { '& .MuiSlider-thumb, & .MuiSlider-track': { transition: 'none' } }),
+          }}
         />
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, px: 1 }}>
