@@ -71,6 +71,7 @@ The live app runs on Vercel, which serves the React build and runs Django for `/
 - Where few roads exist, there may be fewer than three sensible routes. The app says so instead of offering a poor one.
 - Trips beyond the truck router's distance limit (about 930 miles in a straight line) use OSRM with car speeds. The app says so when this happens.
 - Forecast points closer than about 7 miles share one lookup, which is near the resolution of the forecast itself. The heatmap uses a wider grid than the checkpoints, so the two can differ slightly.
+- A coast-to-coast trip checked every 10 miles needs more forecasts than the free weather service allows per minute, so it can take about a minute. At 25 miles it takes a few seconds.
 - The free public services limit how often they can be used. The app caches results and explains when a service is busy.
 
 ## Data
